@@ -1,0 +1,74 @@
+x-nginx: &nginx
+    image: nginx:latest
+    volumes:
+        - ./default.conf.template:/etc/nginx/templates/default.conf.template:ro
+        - .:/var/www/html/laravel/
+    networks:
+        - front
+
+x-php: &php
+    build:
+        context: .
+        dockerfile: Dockerfile
+    depends_on:
+        - db
+    volumes:
+        - .:/var/www/html/laravel/
+    networks:
+        - front
+        - back
+    env_file:
+        - .env
+
+services:
+    nginx-1:
+        <<: *nginx
+        environment:
+            PHP_UPSTREAM: "laravel-1"
+        depends_on:
+            - laravel-1
+        ports:
+            - "80:80"
+
+    nginx-2:
+        <<: *nginx
+        environment:
+            PHP_UPSTREAM: "laravel-2"
+        depends_on:
+            - laravel-2
+        ports:
+            - "90:80"
+
+    laravel-1:
+        <<: *php
+        environment:
+            SERVER_LABEL: "Serveur 1"
+            APP_URL: "http://localhost:80"
+
+
+    laravel-2:
+        <<: *php
+        environment:
+            SERVER_LABEL: "Serveur 2"
+            APP_URL: "http://localhost:90"
+
+
+    db:
+        image: mysql:latest
+        restart: always
+        environment:
+            MYSQL_USER: ${DB_USERNAME}
+            MYSQL_DATABASE: ${DB_DATABASE}
+            MYSQL_PASSWORD: ${DB_PASSWORD}
+            MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+        volumes:
+            - db-data:/var/lib/mysql
+        networks:
+            - back
+
+volumes:
+    db-data:
+
+networks:
+    front:
+    back:
