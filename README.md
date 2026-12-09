@@ -42,3 +42,59 @@ Le seed crée un compte de test : `test@example.com` / `password`.
 - `/` : page d'accueil, avec les liens **Log in** et **Register** en haut à droite
 - `/register` puis `/login` : inscription et connexion
 - `/dashboard` : accessible une fois connecté
+
+## Bonus — Mailpit, un attrape-mails
+
+### Pourquoi ce service
+
+L'application envoie déjà de vrais e-mails, sans qu'on touche au code : Breeze propose
+**« Forgot your password? »** sur la page de connexion, qui envoie un lien de
+réinitialisation. Avec la config d'origine (`MAIL_MAILER=log`), ce mail est seulement écrit
+dans `storage/logs/laravel.log` : la fonctionnalité est impossible à tester depuis le navigateur.
+
+**Mailpit** est un faux serveur SMTP : il accepte tous les mails, ne les envoie jamais
+réellement à l'extérieur (aucun risque d'écrire à de vraies adresses) et les affiche dans une
+interface web. Il rend testable une fonctionnalité existante de l'application.
+
+
+### Ce qui a été ajouté
+
+`docker-compose.yml` :
+
+```yaml
+mailpit:
+    image: axllent/mailpit:latest
+    restart: always
+    ports:
+        - "8025:8025"  
+    networks:
+        - back
+```
+
+- **Port 8025 publié** : c'est l'interface web, à ouvrir dans le navigateur.
+- **Port 1025 (SMTP) non publié** : seuls les services PHP envoient des mails, par le réseau Docker.
+- **Réseau `back`** : comme MySQL, Mailpit est un service « d'arrière-plan » joint uniquement par PHP.
+  Nginx (réseau `front`) n'a aucune raison de le joindre.
+- **Pas de `depends_on`** : Laravel ne contacte Mailpit qu'au moment d'envoyer un mail, pas au
+  démarrage. Rien ne doit attendre Mailpit.
+
+`.env` (commun aux deux sites) :
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_HOST=mailpit   # nom du service, jamais une IP
+MAIL_PORT=1025      # port SMTP interne de Mailpit
+```
+
+### Tester
+
+1. Ouvrir `http://localhost/login` puis cliquer sur **Forgot your password?**
+2. Saisir `test@example.com` et valider.
+3. Ouvrir `http://localhost:8025` : le mail **Reset Password Notification** est arrivé.
+4. Cliquer sur **Reset Password** dans le mail, choisir un nouveau mot de passe, puis se connecter
+   avec ce mot de passe sur `http://localhost` **et** sur `http://localhost:90`.
+
+Les deux sites envoient leurs mails au même Mailpit. Comme les jetons de réinitialisation sont
+stockés dans la base MySQL commune, un lien demandé sur le serveur 1 marche aussi sur le serveur 2.
+Si on redemande un lien pour le même compte dans les 60 secondes, Laravel le refuse
+(« Please wait before retrying »), même depuis l'autre serveur.
