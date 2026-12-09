@@ -83,6 +83,15 @@ services:
         networks:
             - back
 
+    # Bonus : attrape-mails
+    mailpit:
+        image: axllent/mailpit:latest
+        restart: always
+        ports:
+            - "8025:8025"   
+        networks:
+            - back          
+
 volumes:
     db-data:
 
