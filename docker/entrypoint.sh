@@ -10,6 +10,5 @@ if [ "$IS_PRIMARY" = "true" ]; then
     php artisan migrate:fresh --seed --force
 fi
 
-
 echo "Starting PHP-FPM..."
 exec "$@"
